@@ -1,6 +1,7 @@
 import { load } from 'cheerio';
 import CryptoJS from 'crypto-js';
 
+import { config } from '@/config';
 import { solveWafChallenge } from '@/routes/juejin/utils';
 import cache from '@/utils/cache';
 import ofetch from '@/utils/ofetch';
@@ -28,7 +29,7 @@ export const getInitialState = (html: string) => {
 
 export const ProcessItem = (item) =>
     cache.tryGet(item.link, async () => {
-        const detailResponse = await ofetch(item.link);
+        const detailResponse = await ofetch(item.link, { headers: await getWafHeaders() });
 
         const cipherTextList = detailResponse.match(/\{"state":"(.*)","isEncrypt":true\}/) ?? [];
 
@@ -49,11 +50,15 @@ export const ProcessItem = (item) =>
         return item;
     });
 
-export const getWafTokenId = () =>
+const getWafTokenId = () =>
     cache.tryGet(
         '36kr:_waftokenid',
         async () => {
-            const captchaResponse = await ofetch(rootUrl);
+            const captchaResponse = await ofetch(rootUrl, {
+                headers: {
+                    'User-Agent': config.ua,
+                },
+            });
 
             const $ = load(captchaResponse);
             const payload = $('script')
@@ -68,6 +73,7 @@ export const getWafTokenId = () =>
             const tokenIdResponse = await ofetch.raw(rootUrl, {
                 headers: {
                     Cookie: `_wafchallengeid=${response};`,
+                    'User-Agent': config.ua,
                 },
                 redirect: 'manual',
             });
@@ -83,3 +89,11 @@ export const getWafTokenId = () =>
         300, // server-provided value
         false
     );
+
+export const getWafHeaders = async () => {
+    const wafTokenId = await getWafTokenId();
+    return {
+        'User-Agent': config.ua,
+        ...(wafTokenId && { Cookie: `_waftokenid=${wafTokenId}` }),
+    };
+};

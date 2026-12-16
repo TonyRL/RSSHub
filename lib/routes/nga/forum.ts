@@ -46,7 +46,7 @@ async function handler(ctx) {
                 return `<img src="${src}" />`;
             })
             .replaceAll(/\[url\](.+?)\[\/url\]/g, '<a href="$1">$1</a>');
-    const homePage: { data: { forumname: string; result: { data: Thread[] } } } = await got.post('https://ngabbs.com/app_api.php?__lib=subject&__act=list', {
+    const homePage: { data: { code: number; msg: string; forumname: string; result: { data: Thread[] } } } = await got.post('https://ngabbs.com/app_api.php?__lib=subject&__act=list', {
         headers: {
             'X-User-Agent': X_UA,
             Cookie: cookieString,
@@ -57,9 +57,13 @@ async function handler(ctx) {
         },
     });
 
+    if (homePage.data.code !== 0) {
+        throw new Error(`NGA thread list request failed: ${homePage.data.msg || homePage.data.code}`);
+    }
+
     const forumname = homePage.data.forumname;
 
-    const list = homePage.data.result.data.filter(({ tid }) => tid);
+    const list = new Map(homePage.data.result.data.filter(({ tid }) => tid).map((thread) => [thread.tid, thread])).values().toArray();
 
     const resultItem = await pMap(
         list,
